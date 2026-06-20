@@ -189,6 +189,10 @@ function processData(rows){
     
     if(!area||!vendedor) continue;
     
+    // Reasignaciones de vendedores a áreas correctas
+    let vUpper=vendedor.toUpperCase();
+    if(vUpper.includes('PATRICIO')&&!area.toUpperCase().includes('SERVICIO')) area='SERVICIOS LELOIR';
+    
     totalV+=vta; totalC+=cto;
     
     // By area
