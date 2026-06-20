@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Repuestos Ford - AUTOBIZ S.A.</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;padding:12px}
+.header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.header h1{font-size:20px;font-weight:700}
+.header small{color:#64748b;font-size:11px;display:block}
+.btn{background:#2563eb;color:#fff;border:none;border-radius:8px;padding:10px 24px;font-size:14px;font-weight:600;cursor:pointer;transition:.2s}
+.btn:hover{background:#1d4ed8}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn-sm{padding:6px 14px;font-size:12px;border-radius:6px;background:#1e40af}
+.kpi-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.kpi{background:#1e293b;border-radius:10px;padding:14px 18px;flex:1 1 200px;min-width:180;border-left:4px solid #3b82f6}
+.kpi-label{font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+.kpi-value{font-size:20px;font-weight:700}
+.kpi-sub{font-size:11px;color:#64748b;margin-top:2px}
+.obj-box{background:#1e293b;border-radius:10px;padding:14px;margin-bottom:14px}
+.obj-box input{background:#0f172a;border:1px solid #334155;border-radius:6px;padding:6px 12px;color:#fff;font-size:13px;width:180px}
+.obj-bar{margin-top:10px;background:#0f172a;border-radius:6px;height:14px;overflow:hidden}
+.obj-fill{height:100%;border-radius:6px;transition:width .5s}
+.tabs{display:flex;gap:4px;margin-bottom:14px;background:#1e293b;border-radius:8px;padding:4px;flex-wrap:wrap}
+.tab{padding:8px 18px;border:none;border-radius:6px;font-size:13px;cursor:pointer;background:transparent;color:#94a3b8;font-weight:400;transition:.2s}
+.tab.active{background:#2563eb;color:#fff;font-weight:600}
+.panel{display:none}
+.panel.active{display:block}
+.card{background:#1e293b;border-radius:10px;padding:14px;margin-bottom:14px;overflow-x:auto}
+.card h3{font-size:14px;font-weight:600;margin-bottom:10px}
+.flex-row{display:flex;gap:14px;flex-wrap:wrap}
+.flex-col{flex:1 1 400px}
+table{width:100%;border-collapse:collapse}
+th{padding:8px 10px;text-align:right;font-size:11px;color:#94a3b8;border-bottom:1px solid #334155;white-space:nowrap;cursor:default}
+th.left{text-align:left}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:#3b82f6}
+th.sorted{color:#3b82f6}
+td{padding:7px 10px;text-align:right;font-size:12px;border-bottom:1px solid #1e293b22}
+td.left{text-align:left}
+td.bold{font-weight:700}
+tr.total-row{border-top:2px solid #334155}
+tr.top3{background:#17255422}
+.area-tag{font-size:12px;font-weight:700;color:#3b82f6;padding:4px 8px;background:#0f172a;border-radius:4px;margin-bottom:6px;display:inline-block}
+.sort-btns{margin-bottom:10px}
+.sort-btn{margin:0 3px;padding:2px 8px;border-radius:4px;border:none;font-size:11px;cursor:pointer;background:#0f172a;color:#94a3b8}
+.sort-btn.active{background:#2563eb;color:#fff}
+.medal{font-weight:700}
+.green{color:#10b981}.yellow{color:#f59e0b}.red{color:#ef4444}.blue{color:#3b82f6}
+.chart-box{position:relative;height:280px}
+.loading{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:80vh;text-align:center}
+.loading h1{font-size:26px;margin-bottom:6px}
+.loading h2{font-size:16px;color:#64748b;font-weight:400;margin-bottom:24px}
+.error{margin-top:16px;padding:12px;background:#7f1d1d33;border:1px solid #991b1b;border-radius:8px;color:#fca5a5;font-size:13px;max-width:500px}
+.footer{text-align:center;margin-top:20px;font-size:11px;color:#334155}
+@media(max-width:600px){.kpi-value{font-size:16px}.header h1{font-size:16px}}
+</style>
+</head>
+<body>
+
+<div id="loadingScreen" class="loading">
+  <div style="font-size:48px;margin-bottom:12px">📊</div>
+  <h1>Dashboard Repuestos Ford</h1>
+  <h2>AUTOBIZ S.A. — Datos en vivo desde Google Sheets</h2>
+  <button class="btn" id="btnLoad" onclick="fetchData()">🔄 Cargar Datos</button>
+  <div id="errorMsg"></div>
+  <p style="color:#475569;font-size:12px;margin-top:20px">Hoja: "Ventas Repuestos Ford" — archivo "CALCULO VENTAS"</p>
+</div>
+
+<div id="dashboard" style="display:none">
+  <div class="header">
+    <div><h1>📊 Dashboard Repuestos Ford — AUTOBIZ</h1><small id="lastUpdate"></small></div>
+    <button class="btn-sm btn" onclick="fetchData()">🔄 Actualizar</button>
+  </div>
+
+  <div class="kpi-row" id="kpis"></div>
+
+  <div class="obj-box">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <span style="font-size:12px;color:#94a3b8;font-weight:600">🎯 OBJETIVO COSTO DEALER:</span>
+      <input id="objInput" placeholder="Ej: 693485000" oninput="updateObj()">
+      <span id="objResult"></span>
+    </div>
+    <div class="obj-bar"><div class="obj-fill" id="objBar"></div></div>
+  </div>
+
+  <div class="tabs" id="tabsBar"></div>
+
+  <div id="panelResumen" class="panel active"></div>
+  <div id="panelVendedores" class="panel"></div>
+  <div id="panelTipoCliente" class="panel"></div>
+  <div id="panelMayoristas" class="panel"></div>
+</div>
+
+<div class="footer">AUTOBIZ S.A. — Dashboard Repuestos Ford — Google Sheets en vivo</div>
+
+<script>
+const FILE_ID='1lbNYmKd1cu7zliY5WI6M1owLwLggygrQGQ81ypn5KSw';
+const SHEET='VENTAS REPUESTOS FORD';
+const COLORS=['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#0891b2','#ea580c','#65a30d','#6366f1'];
+let DATA=null, charts=[];
+
+function parseNum(s){
+  if(s==null) return 0;
+  if(typeof s==='number') return s;
+  s=String(s).trim();
+  if(!s) return 0;
+  let neg=false;
+  if(s.startsWith('-')){neg=true;s=s.substring(1).trim();}
+  s=s.replace(/\s/g,'').replace(/\./g,'');
+  s=s.replace(',','.');
+  let n=parseFloat(s)||0;
+  return neg?-n:n;
+}
+function fmt(n){
+  if(n==null||isNaN(n)) return '$0';
+  let a=Math.abs(Math.round(n));
+  let s=a.toLocaleString('es-AR');
+  return (n<0?'-':'')+' $ '+s;
+}
+function pct(n){return isFinite(n)?(n*100).toFixed(1).replace('.',',')+' %':'0,0 %';}
+function mg1(v,c){return c?((v-c)/c):0;}
+function mg2(v,c){return v?((v-c)/v):0;}
+
+function fetchData(){
+  let btn=document.getElementById('btnLoad');
+  if(btn) btn.disabled=true;
+  document.getElementById('errorMsg').innerHTML='<p style="color:#94a3b8;margin-top:12px">⏳ Conectando con Google Sheets...</p>';
+  
+  let url=`https://docs.google.com/spreadsheets/d/${FILE_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(SHEET)}`;
+  
+  Papa.parse(url,{
+    download:true,
+    skipEmptyLines:true,
+    complete:function(r){
+      if(r.errors.length>0&&r.data.length<2){
+        document.getElementById('errorMsg').innerHTML=`<div class="error">Error al parsear CSV. Verificá que el archivo esté compartido con "Cualquier persona con el enlace".<br><br>ID: ${FILE_ID}</div>`;
+        if(btn) btn.disabled=false;
+        return;
+      }
+      processData(r.data);
+    },
+    error:function(e){
+      document.getElementById('errorMsg').innerHTML=`<div class="error">No se pudo conectar. Verificá que el archivo esté compartido con "Cualquier persona con el enlace" (solo lectura).<br><br>Error: ${e.message||e}</div>`;
+      if(btn) btn.disabled=false;
+    }
+  });
+}
+
+function processData(rows){
+  let header=rows[0].map(h=>h.trim().toUpperCase());
+  let iVend=header.findIndex(h=>h.includes('VENDEDOR')&&!h.includes('COD'));
+  let iArea=header.findIndex(h=>h.includes('SUCURSAL'));
+  let iCli=header.findIndex(h=>h.includes('CLIENTE')&&!h.includes('COD')&&!h.includes('TIPO'));
+  let iTipo=header.findIndex(h=>h.includes('TIPO DE CLIENTE')||h.includes('TIPO'));
+  
+  // Find VENTA TOTAL and COSTO TOTAL columns
+  let iVta=-1,iCto=-1;
+  header.forEach((h,i)=>{
+    if(h.includes('VENTA TOTAL')||h.includes('VTA TOTAL')||(h.includes('VENTA')&&h.includes('CODIGO'))) iVta=i;
+    if(h.includes('COSTO TOTAL')||(h.includes('COSTO')&&h.includes('CODIGO'))) iCto=i;
+  });
+  
+  // Fallback to column indices if headers not found
+  if(iVend<0) iVend=8;
+  if(iArea<0) iArea=9;
+  if(iCli<0) iCli=11;
+  if(iVta<0) iVta=16;
+  if(iCto<0) iCto=17;
+  if(iTipo<0) iTipo=24;
+
+  let totalV=0,totalC=0;
+  let areas={},vends={},tipos={},mayoristas={};
+  
+  for(let i=1;i<rows.length;i++){
+    let r=rows[i];
+    if(!r||r.length<iCto+1) continue;
+    
+    let vta=parseNum(r[iVta]);
+    let cto=parseNum(r[iCto]);
+    let vendedor=(r[iVend]||'').trim();
+    let area=(r[iArea]||'').trim();
+    let cliente=(r[iCli]||'').trim();
+    let tipo=(r[iTipo]||'').trim();
+    
+    if(!area||!vendedor) continue;
+    
+    totalV+=vta; totalC+=cto;
+    
+    // By area
+    if(!areas[area]) areas[area]={a:area,v:0,c:0};
+    areas[area].v+=vta; areas[area].c+=cto;
+    
+    // By vendedor+area
+    let vk=vendedor+'|||'+area;
+    if(!vends[vk]) vends[vk]={n:vendedor,a:area,v:0,c:0};
+    vends[vk].v+=vta; vends[vk].c+=cto;
+    
+    // By tipo+area
+    if(tipo){
+      let tk=tipo+'|||'+area;
+      if(!tipos[tk]) tipos[tk]={t:tipo,a:area,v:0,c:0};
+      tipos[tk].v+=vta; tipos[tk].c+=cto;
+    }
+    
+    // Mayoristas by area (only REPUESTOS areas)
+    if(tipo.includes('MAYORISTA')&&area.includes('REPUESTOS')){
+      let mk=cliente+'|||'+area;
+      if(!mayoristas[mk]) mayoristas[mk]={n:cliente,a:area,v:0,c:0};
+      mayoristas[mk].v+=vta; mayoristas[mk].c+=cto;
+    }
+  }
+  
+  DATA={
+    tv:totalV, tc:totalC,
+    areas:Object.values(areas).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)),
+    vend:Object.values(vends).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)),
+    tipo:Object.values(tipos),
+    mayoristas:Object.values(mayoristas)
+  };
+  
+  renderDashboard();
+}
+
+function renderDashboard(){
+  document.getElementById('loadingScreen').style.display='none';
+  document.getElementById('dashboard').style.display='block';
+  document.getElementById('lastUpdate').textContent='Actualizado: '+new Date().toLocaleTimeString('es-AR');
+  
+  charts.forEach(c=>c.destroy()); charts=[];
+  
+  renderKPIs();
+  renderTabs();
+  renderResumen();
+  renderVendedores();
+  renderTipoCliente();
+  renderMayoristas();
+}
+
+function renderKPIs(){
+  let d=DATA, u=d.tv-d.tc;
+  document.getElementById('kpis').innerHTML=`
+    <div class="kpi" style="border-color:#3b82f6"><div class="kpi-label">Total Ventas</div><div class="kpi-value">${fmt(d.tv)}</div></div>
+    <div class="kpi" style="border-color:#ef4444"><div class="kpi-label">Total Costos</div><div class="kpi-value">${fmt(d.tc)}</div></div>
+    <div class="kpi" style="border-color:#10b981"><div class="kpi-label">Utilidad Bruta</div><div class="kpi-value">${fmt(u)}</div>
+      <div class="kpi-sub">Mg/Costo: ${pct(mg1(d.tv,d.tc))} | Mg/Venta: ${pct(mg2(d.tv,d.tc))}</div></div>`;
+}
+
+function renderTabs(){
+  let tabs=['📋 Resumen','👤 Vendedores','🏷️ Tipo Cliente','🏆 Top Mayoristas'];
+  let ids=['Resumen','Vendedores','TipoCliente','Mayoristas'];
+  document.getElementById('tabsBar').innerHTML=tabs.map((t,i)=>
+    `<button class="tab ${i===0?'active':''}" onclick="switchTab('${ids[i]}',this)">${t}</button>`
+  ).join('');
+}
+
+function switchTab(id,el){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('panel'+id).classList.add('active');
+  el.classList.add('active');
+}
+
+function renderResumen(){
+  let d=DATA, html='<div class="flex-row">';
+  
+  // Area table
+  html+='<div class="flex-col"><div class="card"><h3>Ventas y Costos por Área</h3><table><thead><tr><th class="left">Área</th><th>Ventas</th><th>Costos</th><th>Utilidad</th><th>Mg/Costo</th><th>Mg/Venta</th></tr></thead><tbody>';
+  d.areas.forEach((x,i)=>{
+    html+=`<tr><td class="left bold" style="color:${COLORS[i%10]}">${x.a}</td><td>${fmt(x.v)}</td><td>${fmt(x.c)}</td><td>${fmt(x.v-x.c)}</td><td>${pct(mg1(x.v,x.c))}</td><td>${pct(mg2(x.v,x.c))}</td></tr>`;
+  });
+  html+=`<tr class="total-row"><td class="left bold">TOTAL</td><td class="bold">${fmt(d.tv)}</td><td class="bold">${fmt(d.tc)}</td><td class="bold">${fmt(d.tv-d.tc)}</td><td class="bold">${pct(mg1(d.tv,d.tc))}</td><td class="bold">${pct(mg2(d.tv,d.tc))}</td></tr>`;
+  html+='</tbody></table></div></div>';
+  
+  // Area chart
+  html+='<div class="flex-col"><div class="card"><h3>Gráfico por Área</h3><div class="chart-box"><canvas id="chartArea"></canvas></div></div></div></div>';
+  
+  // Tipo cliente global
+  let tipoGlobal={};
+  d.tipo.forEach(t=>{if(!tipoGlobal[t.t])tipoGlobal[t.t]={t:t.t,v:0,c:0};tipoGlobal[t.t].v+=t.v;tipoGlobal[t.t].c+=t.c;});
+  let tg=Object.values(tipoGlobal).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
+  
+  html+='<div class="flex-row"><div class="flex-col" style="max-width:300px"><div class="card"><h3>Por Tipo de Cliente</h3><div class="chart-box" style="height:220px"><canvas id="chartPie"></canvas></div></div></div>';
+  html+='<div class="flex-col"><div class="card"><table><thead><tr><th class="left">Tipo</th><th>Ventas</th><th>Costos</th><th>Mg/Costo</th><th>Mg/Venta</th><th>% Part.</th></tr></thead><tbody>';
+  tg.forEach((x,i)=>{
+    html+=`<tr><td class="left bold" style="color:${COLORS[i%10]}">${x.t}</td><td>${fmt(x.v)}</td><td>${fmt(x.c)}</td><td>${pct(mg1(x.v,x.c))}</td><td>${pct(mg2(x.v,x.c))}</td><td>${d.tv?pct(x.v/d.tv):'0%'}</td></tr>`;
+  });
+  html+='</tbody></table></div></div></div>';
+  
+  document.getElementById('panelResumen').innerHTML=html;
+  
+  // Charts
+  let ctx1=document.getElementById('chartArea').getContext('2d');
+  charts.push(new Chart(ctx1,{type:'bar',data:{labels:d.areas.map(x=>x.a.replace('REPUESTOS ','REP ').replace('SERVICIOS ','SVC ')),datasets:[{label:'Ventas',data:d.areas.map(x=>x.v),backgroundColor:'#3b82f6'},{label:'Costos',data:d.areas.map(x=>x.c),backgroundColor:'#ef4444'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#94a3b8'}}},scales:{x:{ticks:{color:'#94a3b8',font:{size:10}}},y:{ticks:{color:'#94a3b8',callback:v=>'$'+Math.round(v/1e6)+'M'}}}}}));
+  
+  let ctx2=document.getElementById('chartPie').getContext('2d');
+  charts.push(new Chart(ctx2,{type:'doughnut',data:{labels:tg.map(x=>x.t),datasets:[{data:tg.map(x=>Math.abs(x.v)),backgroundColor:COLORS.slice(0,tg.length)}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}}}}));
+}
+
+function renderVendedores(){
+  let d=DATA, vendByArea={};
+  d.vend.forEach(v=>{if(!vendByArea[v.a])vendByArea[v.a]=[];vendByArea[v.a].push(v);});
+  
+  let html='<div class="flex-row"><div class="flex-col"><div class="card"><h3>Vendedores por Área</h3>';
+  Object.entries(vendByArea).forEach(([area,vs])=>{
+    let totV=vs.reduce((s,x)=>s+x.v,0), totC=vs.reduce((s,x)=>s+x.c,0);
+    vs.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
+    html+=`<div style="margin-bottom:16px"><div class="area-tag">${area}</div><table><thead><tr><th class="left">Vendedor</th><th>Ventas</th><th>Costos</th><th>Utilidad</th><th>Mg/Costo</th><th>Mg/Venta</th><th>% Área</th></tr></thead><tbody>`;
+    vs.forEach(x=>{
+      html+=`<tr><td class="left">${x.n}</td><td>${fmt(x.v)}</td><td>${fmt(x.c)}</td><td>${fmt(x.v-x.c)}</td><td>${pct(mg1(x.v,x.c))}</td><td>${pct(mg2(x.v,x.c))}</td><td>${totV?pct(x.v/totV):'0%'}</td></tr>`;
+    });
+    html+=`<tr class="total-row"><td class="left bold">Subtotal</td><td class="bold">${fmt(totV)}</td><td class="bold">${fmt(totC)}</td><td class="bold">${fmt(totV-totC)}</td><td class="bold">${pct(mg1(totV,totC))}</td><td class="bold">${pct(mg2(totV,totC))}</td><td class="bold">100%</td></tr></tbody></table></div>`;
+  });
+  html+='</div></div>';
+  
+  html+='<div class="flex-col"><div class="card"><h3>Comparativo</h3><div class="chart-box" style="height:'+Math.max(300,d.vend.length*28+60)+'px"><canvas id="chartVend"></canvas></div></div></div></div>';
+  
+  document.getElementById('panelVendedores').innerHTML=html;
+  
+  let vendAll=[...d.vend].sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)).slice(0,15);
+  let ctx=document.getElementById('chartVend').getContext('2d');
+  charts.push(new Chart(ctx,{type:'bar',data:{labels:vendAll.map(x=>x.n.split(' ')[0]),datasets:[{label:'Ventas',data:vendAll.map(x=>x.v),backgroundColor:'#3b82f6'},{label:'Costos',data:vendAll.map(x=>x.c),backgroundColor:'#ef4444'}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#94a3b8'}}},scales:{x:{ticks:{color:'#94a3b8',callback:v=>'$'+Math.round(v/1e6)+'M'}},y:{ticks:{color:'#94a3b8',font:{size:10}}}}}}));
+}
+
+function renderTipoCliente(){
+  let d=DATA, tipoByArea={};
+  d.tipo.forEach(t=>{if(!tipoByArea[t.a])tipoByArea[t.a]=[];tipoByArea[t.a].push(t);});
+  
+  let html='<div class="flex-row">';
+  let chartIdx=0;
+  Object.entries(tipoByArea).forEach(([area,ts])=>{
+    let totV=ts.reduce((s,x)=>s+x.v,0), totC=ts.reduce((s,x)=>s+x.c,0);
+    ts.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
+    html+=`<div class="flex-col"><div class="card"><h3 class="blue">${area}</h3><table><thead><tr><th class="left">Tipo</th><th>Ventas</th><th>Costos</th><th>Utilidad</th><th>Mg/Costo</th><th>Mg/Venta</th><th>%</th></tr></thead><tbody>`;
+    ts.forEach((x,i)=>{
+      html+=`<tr><td class="left bold" style="color:${COLORS[i%10]}">${x.t}</td><td>${fmt(x.v)}</td><td>${fmt(x.c)}</td><td>${fmt(x.v-x.c)}</td><td>${pct(mg1(x.v,x.c))}</td><td>${pct(mg2(x.v,x.c))}</td><td>${totV?pct(x.v/totV):'0%'}</td></tr>`;
+    });
+    html+=`<tr class="total-row"><td class="left bold">Total</td><td class="bold">${fmt(totV)}</td><td class="bold">${fmt(totC)}</td><td class="bold">${fmt(totV-totC)}</td><td class="bold">${pct(mg1(totV,totC))}</td><td class="bold">${pct(mg2(totV,totC))}</td><td class="bold">100%</td></tr></tbody></table>`;
+    html+=`<div style="height:160px;margin-top:10px"><canvas id="chartTipo${chartIdx}"></canvas></div></div></div>`;
+    chartIdx++;
+  });
+  html+='</div>';
+  document.getElementById('panelTipoCliente').innerHTML=html;
+  
+  chartIdx=0;
+  Object.entries(tipoByArea).forEach(([area,ts])=>{
+    let ctx=document.getElementById('chartTipo'+chartIdx).getContext('2d');
+    charts.push(new Chart(ctx,{type:'bar',data:{labels:ts.map(x=>x.t),datasets:[{label:'Ventas',data:ts.map(x=>x.v),backgroundColor:'#3b82f6'},{label:'Costos',data:ts.map(x=>x.c),backgroundColor:'#ef4444'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#94a3b8',font:{size:10}}},y:{ticks:{color:'#94a3b8',callback:v=>'$'+Math.round(v/1e6)+'M'}}}}}));
+    chartIdx++;
+  });
+}
+
+function renderMayoristas(){
+  let d=DATA;
+  let byArea={};
+  d.mayoristas.forEach(m=>{if(!byArea[m.a])byArea[m.a]=[];byArea[m.a].push(m);});
+  
+  let html='<div class="flex-row">';
+  Object.entries(byArea).forEach(([area,ms])=>{
+    let areaId=area.replace(/\s/g,'');
+    html+=`<div class="flex-col"><div class="card"><h3 class="blue">🏆 Top 10 Mayoristas — ${area}</h3>
+    <div class="sort-btns" id="sortBtns${areaId}">Ordenar: 
+      <button class="sort-btn active" onclick="sortMay('${areaId}','ventas',this)">Ventas</button>
+      <button class="sort-btn" onclick="sortMay('${areaId}','costos',this)">Costos</button>
+      <button class="sort-btn" onclick="sortMay('${areaId}','margenC',this)">Mg/Costo</button>
+      <button class="sort-btn" onclick="sortMay('${areaId}','margenV',this)">Mg/Venta</button>
+    </div>
+    <div id="mayTable${areaId}"></div></div></div>`;
+  });
+  html+='</div>';
+  document.getElementById('panelMayoristas').innerHTML=html;
+  
+  Object.entries(byArea).forEach(([area,ms])=>{
+    let areaId=area.replace(/\s/g,'');
+    window['mayData_'+areaId]=ms;
+    sortMay(areaId,'ventas',document.querySelector(`#sortBtns${areaId} .sort-btn`));
+  });
+}
+
+function sortMay(areaId,by,btn){
+  let ms=window['mayData_'+areaId];
+  if(!ms) return;
+  
+  document.querySelectorAll(`#sortBtns${areaId} .sort-btn`).forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  
+  let sorted=[...ms].sort((a,b)=>{
+    if(by==='costos') return Math.abs(b.c)-Math.abs(a.c);
+    if(by==='margenC') return mg1(Math.abs(b.v),Math.abs(b.c))-mg1(Math.abs(a.v),Math.abs(a.c));
+    if(by==='margenV') return mg2(Math.abs(b.v),Math.abs(b.c))-mg2(Math.abs(a.v),Math.abs(a.c));
+    return Math.abs(b.v)-Math.abs(a.v);
+  }).slice(0,10);
+  
+  let medals=['🥇','🥈','🥉'];
+  let html='<table><thead><tr><th style="width:30px;text-align:center">#</th><th class="left">Cliente</th><th>Ventas</th><th>Costos</th><th>Utilidad</th><th>Mg/Costo</th><th>Mg/Venta</th></tr></thead><tbody>';
+  sorted.forEach((x,i)=>{
+    let m1=mg1(Math.abs(x.v),Math.abs(x.c)), m2=mg2(Math.abs(x.v),Math.abs(x.c));
+    let mc=m1>0.3?'green':m1>0.15?'yellow':'red';
+    let mv=m2>0.25?'green':m2>0.12?'yellow':'red';
+    html+=`<tr class="${i<3?'top3':''}"><td style="text-align:center" class="medal ${i<3?'yellow':''}">${i<3?medals[i]:i+1}</td><td class="left" style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.n}</td><td>${fmt(x.v)}</td><td>${fmt(x.c)}</td><td>${fmt(x.v-x.c)}</td><td class="${mc}">${pct(m1)}</td><td class="${mv}">${pct(m2)}</td></tr>`;
+  });
+  html+='</tbody></table>';
+  document.getElementById('mayTable'+areaId).innerHTML=html;
+}
+
+function updateObj(){
+  let d=DATA; if(!d) return;
+  let v=document.getElementById('objInput').value;
+  let n=parseNum(v);
+  let res=document.getElementById('objResult');
+  let bar=document.getElementById('objBar');
+  if(!n||n<=0){res.innerHTML='';bar.style.width='0';return;}
+  let ok=d.tc<=n;
+  let p=d.tc/n;
+  res.innerHTML=`<span style="color:${ok?'#10b981':'#ef4444'};font-weight:600">${ok?'✅':'⚠️'} Cumplimiento: ${pct(p)}</span> <span style="color:#64748b;font-size:12px">${ok?'Debajo por '+fmt(n-d.tc):'Excede por '+fmt(d.tc-n)}</span>`;
+  bar.style.width=Math.min(p*100,100)+'%';
+  bar.style.background=ok?'linear-gradient(90deg,#059669,#10b981)':'linear-gradient(90deg,#dc2626,#ef4444)';
+}
+</script>
+</body>
+</html>
